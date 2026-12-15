@@ -26,10 +26,20 @@
   --tile: 90px;
   --cx: 50vw;
   --cy: 38vh;
+  /* what the phone keeps for itself down the right side */
+  --side: env(safe-area-inset-right);
+}
+/* A folded iPhone Duo, in a browser that draws the page under its buttons. Some
+   (Lens) do not report that 84px strip, and shove whatever reaches into it to the
+   left. No other iPhone is this wide upright, and Safari's page there is narrower. */
+@supports (-webkit-touch-callout: none) {
+  @media (min-width: 441px) and (max-width: 519px) and (orientation: portrait) {
+    :root { --side: max(84px, env(safe-area-inset-right)); }
+  }
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--tin); }
+html, body { margin: 0; height: 100%; background: var(--tin); overflow: hidden; overscroll-behavior: none; }
 body { font-family: 'Ibarra', Georgia, serif; color: var(--ink); -webkit-text-size-adjust: 100%; }
 
 .stage {
@@ -83,7 +93,7 @@ body { font-family: 'Ibarra', Georgia, serif; color: var(--ink); -webkit-text-si
   position: absolute;
   top: max(9px, env(safe-area-inset-top));
   left: 12px;
-  right: 12px;
+  right: calc(12px + var(--side));
   margin: 0;
   padding: 0;
   display: flex;
@@ -104,14 +114,22 @@ body { font-family: 'Ibarra', Georgia, serif; color: var(--ink); -webkit-text-si
 .nav[hidden] { display: none; }
 
 /* ---- the recipe card ---- */
+[data-step='recipe'] {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 400px);
+  place-content: center;
+  align-items: center;
+  padding:
+    calc(18px + env(safe-area-inset-top)) calc(14px + var(--side))
+    calc(18px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));
+}
+/* sized by the grid, not by 100vw: on a folded Duo 100vw can include the button
+   strip the page is kept out of, and the card then hangs off the left edge */
 .card {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: min(100vw - 28px, 400px);
-  max-height: calc(100dvh - 36px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-  overflow: auto;
-  transform: translate(-50%, -46%) scale(0.97);
+  max-height: 100%;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  transform: translateY(4%) scale(0.97);
   opacity: 0;
   transition: opacity 0.5s 0.45s, transform 0.7s 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
   padding: 30px 26px 20px;
@@ -129,7 +147,7 @@ body { font-family: 'Ibarra', Georgia, serif; color: var(--ink); -webkit-text-si
   user-select: text;
   -webkit-user-select: text;
 }
-.step.on .card { opacity: 1; transform: translate(-50%, -50%); }
+.step.on .card { opacity: 1; transform: none; }
 .card header { text-align: center; }
 .card-eyebrow { font-style: italic; color: var(--red); letter-spacing: 0.04em; }
 .card h2 { font-family: 'Girassol', 'Ibarra', serif; font-size: 34px; line-height: 1.05; color: var(--cobalt); margin-top: 2px !important; }
@@ -155,12 +173,12 @@ body { font-family: 'Ibarra', Georgia, serif; color: var(--ink); -webkit-text-si
 .quiet { padding: 8px 14px; border-radius: 999px; text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---- no WebGL2: the same words as a plain page ---- */
-.plain body { height: auto; }
+.plain, .plain body { height: auto; overflow: visible; }
 .plain .stage { position: static; font-size: 104px; touch-action: auto; user-select: text; padding: 24px 16px 40px; }
 .plain #wall, .plain .bars, .plain .nav, .plain [data-step='cover'], .plain [data-step='stir'], .plain .hint { display: none; }
-.plain .step { position: static; visibility: visible; pointer-events: auto; color: var(--ink); margin: 0 auto 28px; max-width: 420px; }
+.plain .step { position: static; display: block; padding: 0; visibility: visible; pointer-events: auto; color: var(--ink); margin: 0 auto 28px; max-width: 420px; }
 .plain .plaque { position: static; width: auto; height: auto; padding: 18px; border: 2px solid var(--cobalt); outline: 1px solid var(--cobalt); outline-offset: -7px; background: #f8f4e9; }
-.plain .card { position: static; transform: none; opacity: 1; width: auto; max-height: none; box-shadow: none; }
+.plain .card { transform: none; opacity: 1; width: auto; max-height: none; box-shadow: none; }
 .plain .amount, .plain .display, .plain .salute { color: var(--cobalt); }
 .plain .eyebrow, .plain .sign { color: var(--red); }
 
