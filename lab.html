@@ -1,0 +1,57 @@
+<!doctype html>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>lab</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #222; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+</style>
+<canvas id="c"></canvas>
+<script type="module">
+  // Temporary test page for the tile engine. Query: look, from, wave (hold the flip
+  // at this many seconds), only (segments painted, e.g. 0,2,4,8), fill, tile, x, y,
+  // rosR, stir, spin, kiln, drops, swirl, pattern, variety, grout, raised, lineW.
+  import { createWall } from './js/wall.js'
+  import { LOOKS } from './js/looks.js'
+  const q = new URLSearchParams(location.search)
+  const num = (k, d) => Number(q.get(k) ?? d)
+  const wall = createWall(document.getElementById('c'))
+  window.__wall = wall
+  if (!wall) document.title = 'NO WALL'
+  const s = wall.state
+  const place = () => {
+    const { w, h } = wall.size
+    s.cam = { x: w * num('x', 0.5), y: h * num('y', 0.5), tile: num('tile', 150) }
+  }
+  place()
+  const fills = new Float32Array(11).fill(num('fill', 1))
+  if (q.has('only')) { fills.fill(0); for (const i of q.get('only').split(',')) fills[Number(i)] = num('fill', 1) }
+  const build = (name) => {
+    const look = { ...LOOKS[name] }
+    for (const k of ['pattern', 'variety', 'rosR', 'grout', 'raised', 'lineW']) if (q.has(k)) look[k] = Number(q.get(k))
+    return look
+  }
+  if (q.has('from')) wall.flipTo(build(q.get('from')), fills, null, 0, 0, { instant: true })
+  wall.flipTo(build(q.get('look') ?? 'title'), fills, null, wall.size.w * 0.5, wall.size.h * 0.5, { instant: !q.has('from') })
+  addEventListener('resize', () => { wall.resize(); place() })
+  s.stir = num('stir', 0)
+  s.kiln = num('kiln', 0)
+  s.wind = num('wind', 0)
+  s.spin = num('wind', 0)
+  if (q.has('drops')) s.drops = [num('drops', 1), num('drops', 1)]
+  if (q.has('swirl')) s.heal = 0.1
+  let last = performance.now(), n = 0, acc = 0, t0 = last
+  window.__flip = (to) => wall.flipTo(LOOKS[to], fills, null, wall.size.w / 2, wall.size.h / 2)
+  const tick = (now) => {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now
+    acc += dt; n++
+    if (n === 60) { window.__ms = (acc / n * 1000).toFixed(1); n = 0; acc = 0 }
+    if (q.has('spin')) s.spin += dt * num('spin', 0)
+    if (q.has('wave')) s.wave.t = num('wave', 0) - dt
+    if (q.has('swirl') && now - t0 < num('swirl', 1) * 1000) wall.swirl(wall.size.w / 2, wall.size.h / 2, 520)
+    wall.frame(dt, now / 1000)
+    requestAnimationFrame(tick)
+  }
+  requestAnimationFrame(tick)
+  addEventListener('pointermove', (e) => { if (e.buttons) wall.push(e.clientX, e.clientY, e.movementX * 60, e.movementY * 60) })
+</script>
