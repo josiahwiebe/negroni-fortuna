@@ -1,0 +1,184 @@
+@font-face {
+  font-family: 'Girassol';
+  src: url('/fonts/girassol.woff2') format('woff2');
+  font-display: block;
+}
+@font-face {
+  font-family: 'Ibarra';
+  src: url('/fonts/ibarra-roman.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Ibarra';
+  src: url('/fonts/ibarra-italic.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: italic;
+  font-display: block;
+}
+
+:root {
+  --cobalt: #17348f;
+  --red: #c9302a;
+  --tin: #f3efe4;
+  --ink: #1d2440;
+  /* set by js/story.js: one tile, and where the rosette's centre sits */
+  --tile: 90px;
+  --cx: 50vw;
+  --cy: 38vh;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--tin); }
+body { font-family: 'Ibarra', Georgia, serif; color: var(--ink); -webkit-text-size-adjust: 100%; }
+
+.stage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  /* one em is one tile, so the lettering scales with the wall */
+  font-size: var(--tile);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#wall { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+/* ---- lettering the wall fires onto its tiles: laid out here, painted there ---- */
+.step { position: absolute; inset: 0; visibility: hidden; pointer-events: none; color: transparent; }
+.step.on { visibility: visible; }
+.step p, .step h1, .step h2 { margin: 0; font-weight: 400; }
+
+.plaque, .line {
+  position: absolute;
+  left: calc(var(--cx) + var(--x) * var(--tile));
+  top: calc(var(--cy) + var(--y) * var(--tile));
+  width: calc(var(--w) * var(--tile));
+  height: calc(var(--h) * var(--tile));
+  text-align: center;
+}
+.plaque { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0.22em 0.24em; }
+.line { font-style: italic; }
+.cover-for { font-size: 0.24em; }
+.cover-hint { font-size: 0.15em; letter-spacing: 0.04em; }
+
+.eyebrow { font-size: 0.15em; font-style: italic; letter-spacing: 0.03em; }
+.display { font-family: 'Girassol', 'Ibarra', serif; font-size: 0.52em; line-height: 0.98; margin: 0.12em 0 0.1em !important; }
+.display span { display: block; }
+.amount { font-family: 'Girassol', 'Ibarra', serif; font-size: 0.66em; line-height: 1; margin-top: 0.02em !important; }
+.amount.cheers { font-size: 0.5em; margin: 0.1em 0 !important; }
+.name { font-family: 'Girassol', 'Ibarra', serif; font-size: 0.27em; line-height: 1.1; }
+.sub { font-size: 0.145em; font-style: italic; line-height: 1.18; max-width: 16em; margin-top: 0.35em !important; }
+.hint { font-size: 0.13em; font-style: italic; letter-spacing: 0.04em; margin-top: 0.9em !important; }
+
+.plaque:has(.note) { align-items: stretch; justify-content: flex-start; padding: 0.34em 0.3em 0.3em; text-align: left; }
+.salute { font-family: 'Girassol', 'Ibarra', serif; font-size: 0.3em; line-height: 1.1; }
+.note { font-size: 0.158em; line-height: 1.3; margin-top: 0.7em; }
+.note p + p { margin-top: 0.62em; }
+.sign { font-size: 0.24em; font-style: italic; text-align: right; margin-top: auto !important; }
+
+/* ---- where you are in the story ---- */
+.bars {
+  position: absolute;
+  top: max(9px, env(safe-area-inset-top));
+  left: 12px;
+  right: 12px;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  gap: 4px;
+  list-style: none;
+  transition: opacity 0.5s;
+  pointer-events: none;
+}
+.bars[hidden] { display: flex; opacity: 0; }
+.bars li { flex: 1; height: 3px; border-radius: 2px; background: rgba(23, 52, 143, 0.24); box-shadow: 0 0 0 1px rgba(243, 239, 228, 0.6); transition: background 0.4s; }
+.bars li.done { background: var(--cobalt); }
+
+/* back is the left edge, forward is everything else: the same as tapping through a story */
+.nav { position: absolute; top: 0; bottom: 0; margin: 0; padding: 0; border: 0; background: none; opacity: 0; cursor: pointer; }
+#back { left: 0; width: 22%; }
+#next { left: 22%; right: 0; }
+.nav:focus-visible { opacity: 1; outline: 3px solid var(--cobalt); outline-offset: -8px; }
+.nav[hidden] { display: none; }
+
+/* ---- the recipe card ---- */
+.card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(100vw - 28px, 400px);
+  max-height: calc(100dvh - 36px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow: auto;
+  transform: translate(-50%, -46%) scale(0.97);
+  opacity: 0;
+  transition: opacity 0.5s 0.45s, transform 0.7s 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+  padding: 30px 26px 20px;
+  background: #f8f4e9;
+  color: var(--ink);
+  border: 2px solid var(--cobalt);
+  outline: 1px solid var(--cobalt);
+  outline-offset: -8px;
+  border-radius: 3px;
+  box-shadow: 0 22px 60px rgba(18, 24, 60, 0.38), 0 2px 6px rgba(18, 24, 60, 0.25);
+  font-size: 17px;
+  line-height: 1.35;
+  pointer-events: auto;
+  touch-action: pan-y;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.step.on .card { opacity: 1; transform: translate(-50%, -50%); }
+.card header { text-align: center; }
+.card-eyebrow { font-style: italic; color: var(--red); letter-spacing: 0.04em; }
+.card h2 { font-family: 'Girassol', 'Ibarra', serif; font-size: 34px; line-height: 1.05; color: var(--cobalt); margin-top: 2px !important; }
+
+.controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 18px 0 8px; }
+.stepper, .units { display: flex; align-items: center; border: 1.5px solid var(--cobalt); border-radius: 999px; overflow: hidden; }
+.card button { font: inherit; color: var(--cobalt); background: none; border: 0; cursor: pointer; }
+.stepper button { width: 44px; height: 40px; font-size: 22px; line-height: 1; }
+.stepper output { min-width: 5.2em; text-align: center; font-variant-numeric: tabular-nums; }
+.units button { min-width: 44px; height: 40px; padding: 0 12px; }
+.units button[aria-pressed='true'] { background: var(--cobalt); color: #f8f4e9; }
+.card button:focus-visible { outline: 2px solid var(--red); outline-offset: -3px; }
+.stepper button:active, .quiet:active { background: rgba(23, 52, 143, 0.12); }
+
+.card table { width: 100%; border-collapse: collapse; margin: 6px 0 4px; }
+.card td { padding: 9px 0; border-bottom: 1px solid rgba(23, 52, 143, 0.2); vertical-align: baseline; }
+.card td.qty { width: 5.4em; padding-right: 14px; text-align: right; font-weight: 700; color: var(--cobalt); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.card td small { display: block; font-size: 14px; font-style: italic; opacity: 0.78; }
+.method { margin: 14px 0 0; padding-left: 1.2em; }
+.method li + li { margin-top: 4px; }
+.card footer { margin-top: 16px; text-align: center; }
+.install { font-size: 15px; font-style: italic; margin: 0 0 6px !important; }
+.quiet { padding: 8px 14px; border-radius: 999px; text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---- no WebGL2: the same words as a plain page ---- */
+.plain body { height: auto; }
+.plain .stage { position: static; font-size: 104px; touch-action: auto; user-select: text; padding: 24px 16px 40px; }
+.plain #wall, .plain .bars, .plain .nav, .plain [data-step='cover'], .plain [data-step='stir'], .plain .hint { display: none; }
+.plain .step { position: static; visibility: visible; pointer-events: auto; color: var(--ink); margin: 0 auto 28px; max-width: 420px; }
+.plain .plaque { position: static; width: auto; height: auto; padding: 18px; border: 2px solid var(--cobalt); outline: 1px solid var(--cobalt); outline-offset: -7px; background: #f8f4e9; }
+.plain .card { position: static; transform: none; opacity: 1; width: auto; max-height: none; box-shadow: none; }
+.plain .amount, .plain .display, .plain .salute { color: var(--cobalt); }
+.plain .eyebrow, .plain .sign { color: var(--red); }
+
+.plain-note { margin: 0; padding: 24px; }
+
+/* a short phone: the whole card on one screen, nothing to scroll for */
+@media (max-height: 720px) {
+  .card { padding: 22px 24px 12px; font-size: 16px; }
+  .card h2 { font-size: 30px; }
+  .card td { padding: 6px 0; }
+  .card td small { font-size: 13px; }
+  .method { margin-top: 10px; }
+  .method li + li { margin-top: 2px; }
+  .card footer { margin-top: 8px; }
+  .quiet { padding: 5px 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card, .bars, .bars li { transition-duration: 0.01s; transition-delay: 0s; }
+}
+

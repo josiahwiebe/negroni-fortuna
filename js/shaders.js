@@ -3,6 +3,8 @@
 // the tile runs from -1 to 1 on both axes, so one q unit is half a tile.
 
 /** One big triangle that covers the screen; no vertex buffers needed. */
+import { BAR_GLSL } from './bar.js'
+
 export const VERT = /* glsl */ `#version 300 es
 out vec2 vUv;
 void main() {
@@ -31,11 +33,10 @@ uniform vec4 uMapA;       // where mural A sits on the wall: xy wall origin and 
 uniform vec4 uMapB;
 uniform vec2 uMurSizeA;   // mural size in its own px
 uniform vec2 uMurSizeB;
-uniform float uHold;      // 1: tiles under a plaque stay put while the rest of the wall turns over
 uniform sampler2D uDisp;  // how far the wet glaze has been pushed, in simulation cells
 uniform vec2 uDispScale;  // simulation cell size in device px (0 when the glaze cannot move)
-uniform vec4 uWave;       // flip wave: xy where it began (wall coords, in tiles), z seconds since, w speed in tiles/s
-uniform float uFlipDur;
+uniform vec4 uWave;       // the change from look A to look B: xy where it began (wall coords, in tiles), z seconds since, w speed in tiles/s
+uniform float uMorphDur;  // how long one tile takes to change
 uniform vec2 uLight;      // slides the window reflection across the wall
 uniform vec3 uPress;      // xy: a tile being pressed, z: how far in (0..1)
 uniform float uSpin;      // rosette / wheel angle
@@ -45,6 +46,7 @@ uniform float uWind;      // how far the wheel has been turned by stirring, radi
 uniform float uCalm;      // 1 when the visitor asked for reduced motion
 uniform vec3 uInk[8];     // 0 cobalt 1 red 2 amber 3 green 4 tin white 5 ochre 6 manganese 7 grout
 uniform vec2 uDrop[2];    // saline drops: x = seconds since it landed (<0 none), y = unused
+uniform float uJunc;      // wall y (in tiles) of the shelf the painted bar stands on
 
 struct Look {
   float pattern;   // which tile design
@@ -57,6 +59,7 @@ struct Look {
   float seed;
   float rosR;      // rosette radius in tiles (0: none)
   float rosGlow;   // 0..1 extra life in the rosette (the finished tile)
+  float bar;       // 1: the bar is painted on the wall, standing on a shelf at uJunc
   vec3 base;       // tin-white ground
   vec3 c1;
   vec3 c2;
@@ -70,6 +73,8 @@ uniform Look uA;
 uniform Look uB;
 uniform float uFillA[11];
 uniform float uFillB[11];
+
+const float IDLE_EVERY = 13.0; // seconds between one tile's little turns
 
 const float PI = 3.14159265359;
 const float TAU = 6.28318530718;
@@ -117,12 +122,18 @@ float sdSegX(vec2 p, float x0, float x1) {
 
 // Paint a shape over what is there: inside it the colour and the nearest outline
 // both become the shape's own.
+// Every shape can be worn away from its edges inward by gWorn (q units). That is
+// how one tile design turns into another: the old one's shapes shrink to nothing
+// while the new one's swell from nothing, painted over them.
+float gWorn = 0.0;
+float worn(float gone) { return 0.95 * pow(clamp(gone, 0.0, 1.0), 2.6); } // gone: 0 whole .. 1 nothing left
 void lay(inout vec3 col, inout float ld, float d, vec3 c) {
+  d += gWorn;
   float k = clamp(0.5 - d * gPx, 0.0, 1.0);
   col = mix(col, c, k);
   ld = mix(min(ld, abs(d)), abs(d), k);
 }
-void stroke(inout float ld, float d) { ld = min(ld, abs(d)); }
+void stroke(inout float ld, float d) { ld = min(ld, abs(d) + gWorn); }
 
 // ---- Tile designs. q is -1..1 across the tile; every design mirrors across the
 // tile's edges, so neighbours join up without a seam. ----
@@ -253,29 +264,34 @@ void tFiesta(vec2 q, float br, Look L, inout vec3 col, inout float ld) {
   lay(col, ld, r - 0.07, L.c1);
 }
 
-int seg(float i) { return ING[int(min(mod(i, 11.0), 10.0))]; }
+// How much of the white the stirring has covered: 1 is a wall red from edge to edge.
+float soaked() { return smoothstep(0.25, 1.0, uStir); }
 
-// The stirred pool: no tiles, just the four glazes fanned out from the wheel and
-// wound into a spiral as it turns. w2 is in q units from the wheel's centre.
-void tPool(vec2 w2, Look L, inout vec3 col, inout float ld) {
-  // liquid never lies quite still, and less so the more it has been stirred
-  w2 += (vec2(vnoise(w2 * 0.5 + uTime * 0.06), vnoise(w2 * 0.5 + 31.7 - uTime * 0.05)) - 0.5) * (0.5 + 1.8 * uStir);
-  float r = length(w2);
-  float R = max(L.rosR * 2.0, 0.5);
-  // the wheel drags the glaze round with it; further out it lags behind
-  float x = (atan(w2.y, w2.x) + uSpin - uWind * 0.35 * log(max(r / R, 1.0))) / (TAU / 11.0);
-  float i0 = floor(x);
-  float fx = x - i0;
-  float bw = 0.05 + 0.4 * uStir;
-  col = mix(uInk[seg(i0)], uInk[seg(i0 + 1.0)], 0.5 * smoothstep(1.0 - bw, 1.0, fx));
-  col = mix(col, uInk[seg(i0 + 10.0)], 0.5 * (1.0 - smoothstep(0.0, bw, fx)));
-  // rings of tin white, until they are stirred in
-  float ring = smoothstep(0.92, 1.08, abs(mod(r, 2.6) - 1.3));
-  col = mix(col, uInk[4], ring * (1.0 - 0.9 * uStir));
-  // stirred together, the four glazes lean toward the drink's own red-orange
-  vec3 drink = mix(vec3(0.78, 0.14, 0.10), vec3(0.93, 0.44, 0.12), vnoise(w2 * 0.3 + 3.0));
-  col = mix(col, drink, 0.62 * uStir);
-  ld = 9.0;
+// The stir: one great whirlpool round the rosette, painted straight across the
+// tiles. The tiles stay put; it is the picture on them that turns. w is in tiles.
+void tRemolino(vec2 w, Look L, inout vec3 col, inout float ld) {
+  const float ARMS = 5.0;
+  float r = max(length(w), 0.3);
+  // the arms trail behind the turning, and are drawn out longer the more it is stirred
+  float k = 1.9 + 1.7 * uStir;
+  float turn = 0.5 * uWind + uTime * 0.05;
+  float u = (ARMS * (atan(w.y, w.x) - turn) + k * r) / TAU;
+  float steep = length(vec2(k, ARMS / r));
+  float gap = TAU / steep; // from one arm to the next, in tiles
+  float d = (fract(u) - 0.5) * gap; // across the arm we are in, from its middle
+  // leaves and pearls carried along in the white water between two arms
+  float e = (fract(u + 0.5) - 0.5) * gap;
+  float on = r - e * k / steep; // how far out the middle of the stream is here
+  float a = k / ARMS;
+  float along = 0.5 * (on * sqrt(1.0 + a * a * on * on) + log(a * on + sqrt(1.0 + a * a * on * on)) / a) + 0.12 * uWind;
+  vec2 p = vec2((fract(along / 0.46) - 0.5) * 0.46, e) * 2.0;
+  lay(col, ld, sdLens(p, -0.29, 0.29, 0.1), L.c2);
+  p.x = 0.46 - abs(p.x);
+  lay(col, ld, length(p) - 0.06, L.c3);
+  // the arms go over them, swelling as the drink is stirred until they run together
+  float full = soaked();
+  lay(col, ld, (abs(d) - mix(0.31, 0.62, full) * gap) * 2.0, L.c2);
+  lay(col, ld, (abs(d + 0.05 * gap) - mix(0.15, 0.24, full) * gap) * 2.0, L.c1);
 }
 
 // A petal lying on the x axis: a small round foot at x0 swelling to a round head at x1.
@@ -292,7 +308,7 @@ float sdPetal(vec2 p, float x0, float x1, float r0, float r1) {
 
 // The rosette: eleven petals, one per quarter-ounce. p is in q units from its
 // centre, R its radius in q units.
-void rosette(vec2 p, float R, float fill[11], float glow, inout vec3 col, inout float ld) {
+void rosette(vec2 p, float R, float fill[11], float glow, float wet, inout vec3 col, inout float ld) {
   float rr = length(p) / R;
   if (rr > 1.08) return;
   lay(col, ld, (rr - 1.0) * R, uInk[4]);
@@ -309,7 +325,7 @@ void rosette(vec2 p, float R, float fill[11], float glow, inout vec3 col, inout 
   float fl = fill[idx];
   float edge = (rr - 0.235) / 0.56 + 0.10 * (vnoise(vec2(la * 30.0, float(idx) * 3.1)) - 0.5);
   float painted = 1.0 - smoothstep(-0.03, 0.03, edge - fl * 1.12);
-  vec3 pc = uInk[ING[idx]];
+  vec3 pc = mix(uInk[ING[idx]], vec3(0.80, 0.14, 0.08), 0.92 * uStir * wet); // wet: at the stir the four glazes run together
   pc = mix(pc, pc * 1.2 + 0.05, glow * 0.5 * (0.5 + 0.5 * sin(uTime * 1.3 + float(idx) * 1.7)));
   // before the brush arrives a petal is only a faint wash of what it will be
   vec3 wash = mix(uInk[4], pc, 0.10);
@@ -317,7 +333,7 @@ void rosette(vec2 p, float R, float fill[11], float glow, inout vec3 col, inout 
   // the brush's leading edge leaves a line while it is still moving
   if (fl > 0.02 && fl < 0.98) stroke(ld, max(abs(edge - fl * 1.12) * 0.56 * R, f * R));
   // a pale vein down each petal, once the rosette is big enough to carry one
-  if (R > 1.4) lay(col, ld, sdLens(pl, 0.43, 0.71, 0.034) * R, mix(wash, mix(pc, uInk[4], 0.62), painted));
+  if (R > 1.4) lay(col, ld, sdLens(pl, 0.43, 0.71, 0.034) * R + 0.1 * (1.0 - smoothstep(1.4, 2.2, R)), mix(wash, mix(pc, uInk[4], 0.62), painted));
   lay(col, ld, (rr - 0.165) * R, uInk[5]);
   lay(col, ld, (rr - 0.095) * R, uInk[4]);
   // the two drops of saline: the first lands as a dot, the second as the ring round it
@@ -325,56 +341,124 @@ void rosette(vec2 p, float R, float fill[11], float glow, inout vec3 col, inout 
   if (uDrop[1].x >= 0.0) lay(col, ld, (abs(rr - 0.066) - 0.011 * smoothstep(0.0, 0.25, uDrop[1].x)) * R, uInk[0]);
 }
 
+${BAR_GLSL}
 struct Surf { vec3 alb; float h; float gloss; };
 
-Surf scene(Look L, float fill[11], vec4 mur, vec2 w, vec2 q, vec2 cell, float whirl) {
-  Surf s;
-  // with no grout there are no tiles, just one unbroken surface
-  float tiled = step(0.01, L.grout);
-  float hv = mix(0.5, h21(cell + L.seed * 17.0), tiled);
-  float hv2 = h21(cell * 1.7 + 31.0 + L.seed);
-  // a potter's hand is never quite square
-  vec2 wob = (vec2(vnoise(w * 4.6 + L.seed), vnoise(w * 4.6 + 51.3 + L.seed)) - 0.5) * 0.034;
-  vec2 qq = q + wob;
-  float br = whirl + L.breathe * (0.10 * sin(uTime * 0.45 + hv * TAU) + uTime * 0.02 * (mod(cell.x + cell.y, 2.0) * 2.0 - 1.0));
-
-  vec3 col = L.base;
-  float ld = 9.0;
+// One look's design on one tile.
+void design(Look L, vec2 q, vec2 cell, float turn, inout vec3 col, inout float ld) {
+  float hv = h21(cell + L.seed * 17.0);
+  float br = turn + (1.0 - uCalm) * L.breathe * (0.17 * sin(uTime * 0.8 + hv * TAU) + uTime * 0.035 * (mod(cell.x + cell.y, 2.0) * 2.0 - 1.0));
   int pid = int(L.pattern + 0.5);
-  if (L.variety > 0.5 && pid != 7) {
+  if (pid == 7) {
+    // light red to rich red
+    L.c1 = mix(vec3(0.98, 0.66, 0.54), vec3(0.82, 0.17, 0.11), uStir);
+    L.c2 = mix(vec3(0.92, 0.38, 0.28), vec3(0.58, 0.04, 0.04), uStir);
+  }
+  if (L.variety > 0.5) {
     // a patchwork wall: each tile picks its own design, and sometimes swaps its glazes
     float pick = hv * 4.0;
     if (pid == 6) pid = pick < 1.9 ? 6 : (pick < 2.7 ? 2 : (pick < 3.4 ? 1 : 3));
     else pid = pick < 1.3 ? 1 : (pick < 2.5 ? 2 : (pick < 3.4 ? 3 : 1));
-    if (hv2 > 0.62) { vec3 t = L.c1; L.c1 = L.c2; L.c2 = t; }
+    if (h21(cell * 1.7 + 31.0 + L.seed) > 0.62) { vec3 t = L.c1; L.c1 = L.c2; L.c2 = t; }
   }
-  if (pid == 1) tEstrella(qq, br, L, col, ld);
-  else if (pid == 2) tCuatro(qq, br, L, col, ld);
-  else if (pid == 3) tSolera(qq, br, L, col, ld);
-  else if (pid == 4) tSauco(qq, br, L, col, ld);
-  else if (pid == 5) tPerla(qq, br, L, col, ld);
-  else if (pid == 6) tFiesta(qq, br, L, col, ld);
-  else if (pid == 7) tPool(w * 2.0 + wob * 2.0, L, col, ld);
+  if (L.bar > 0.5 && cell.y > uJunc) {
+    // at the stir the tiles under the shelf soak through too, from the middle out
+    float soak = pid == 7 ? soaked() : 0.0;
+    if (soak > 0.0) lay(col, ld, (abs(q.x) + abs(q.y)) / 2.2 - soak, L.c2);
+    tDado(q, soak, L, col, ld);
+  }
+  else if (pid == 1) tEstrella(q, br, L, col, ld);
+  else if (pid == 2) tCuatro(q, br, L, col, ld);
+  else if (pid == 3) tSolera(q, br, L, col, ld);
+  else if (pid == 4) tSauco(q, br, L, col, ld);
+  else if (pid == 5) tPerla(q, br, L, col, ld);
+  else if (pid == 6) tFiesta(q, br, L, col, ld);
+  // each tile was painted by hand, so the picture never quite lines up from one to the next
+  else if (pid == 7) tRemolino(cell + q * 0.5 + (vec2(h21(cell + 3.0), h21(cell + 8.0)) - 0.5) * 0.045, L, col, ld);
+}
 
-  if (L.rosR > 0.001) rosette(w * 2.0 + wob, L.rosR * 2.0, fill, L.rosGlow, col, ld);
+float lineAt(float ld, float lw) { float aa = 1.3 / gPx; return 1.0 - smoothstep(lw - aa, lw + aa, ld); }
 
-  // the plaque: plain tiles under the lettering, with a painted frame
-  float plq = smoothstep(0.35, 0.65, mur.b);
+// The wall at one spot, part-way from look A to look B. m is how far this tile
+// has changed (0..1), all how far the things painted across many tiles have.
+Surf scene(vec2 w, vec2 q, vec2 cell, float m, float all, float whirl, vec4 mA, vec4 mB) {
+  Surf s;
+  Look L = uB;
+  L.base = mix(uA.base, uB.base, m);
+  L.line = mix(uA.line, uB.line, m);
+  L.ink = mix(uA.ink, uB.ink, m);
+  L.ink2 = mix(uA.ink2, uB.ink2, m);
+  L.raised = mix(uA.raised, uB.raised, m);
+  L.lineW = mix(uA.lineW, uB.lineW, m);
+  L.gloss = mix(uA.gloss, uB.gloss, m);
+  float hv = h21(cell + 17.0);
+  // a potter's hand is never quite square
+  vec2 wob = (vec2(vnoise(w * 4.6 + 3.0), vnoise(w * 4.6 + 54.3)) - 0.5) * 0.034;
+  vec2 qq = q + wob;
+
+  vec3 col = L.base;
+  float ld = 9.0;
+  float ldOld = 9.0, old = 0.0; // reduced motion only: the last look's outlines, and how much of them is left
+
+  // the rosette stays where it is through a change; it only grows, shrinks or takes new glaze
+  float R = 2.0 * mix(uA.rosR, uB.rosR, all);
+  float wet = mix(step(6.5, uA.pattern), step(6.5, uB.pattern), all);
+
+  if (uCalm > 0.5 && m > 0.0 && m < 1.0) {
+    // reduced motion: one look fades into the other, nothing moves
+    vec3 was = L.base;
+    Look A = uA; A.base = L.base;
+    design(A, qq, cell, 0.0, was, ldOld);
+    design(L, qq, cell, 0.0, col, ld);
+    col = mix(was, col, m);
+    old = 1.0 - m;
+  } else {
+    if (m < 1.0) {
+      Look A = uA; A.base = L.base;
+      gWorn = worn(smoothstep(0.0, 0.9, m));
+      design(A, qq, cell, whirl - 1.1 * m * m, col, ld);
+    }
+    if (m > 0.0) {
+      gWorn = worn(1.0 - smoothstep(0.05, 1.0, m));
+      design(L, qq, cell, whirl + 1.1 * (1.0 - m) * (1.0 - m), col, ld);
+    }
+    gWorn = 0.0;
+  }
+
+  // the plaque: plain tiles under the lettering, with a painted frame. The rosette
+  // goes over it, so the cover's one painted tile can shrink away in plain sight
+  float plq = smoothstep(0.35, 0.65, max(min(mA.b, mB.b), max(mA.b * (1.0 - smoothstep(0.6, 1.0, m)), mB.b * smoothstep(0.0, 0.4, m))));
   col = mix(col, L.base, plq);
   ld = mix(ld, 9.0, plq);
+  ldOld = mix(ldOld, 9.0, plq);
 
+  if (R > 0.04) {
+    float fill[11];
+    for (int i = 0; i < 11; i++) fill[i] = uA.rosR < 0.01 ? uFillB[i] : (uB.rosR < 0.01 ? uFillA[i] : mix(uFillA[i], uFillB[i], all));
+    rosette(w * 2.0 + wob, R, fill, mix(uA.rosGlow, uB.rosGlow, all), wet, col, ld);
+  }
+  if (max(uA.bar, uB.bar) > 0.5) {
+    // the bar stays put too; it grows in and shrinks away whole
+    float gone = uA.bar * uB.bar > 0.5 ? 0.0 : (uB.bar > 0.5 ? 1.0 - all : all);
+    if (gone < 0.99) { bar(w + wob * 0.5, worn(gone), col, ld); gWorn = 0.0; }
+  }
+
+  // lettering: the old words are wiped off from the left and the new ones brushed on
+  // behind them; whatever both have (the plaque's frame) never leaves
+  float across = clamp(w.x / 3.0 + 0.5, 0.0, 1.0) * 0.35 + 0.12 * vnoise(w * 11.0);
+  vec2 wipe = uCalm > 0.5 ? vec2(all) : smoothstep(0.0, 1.0, (uWave.z - vec2(0.0, 0.32) - across) / 0.22);
+  vec2 ink = max(min(mA.rg, mB.rg), max(mA.rg * (1.0 - wipe.x), mB.rg * wipe.y));
   float lw = L.lineW * (0.82 + 0.4 * vnoise(w * 7.0 + 3.0));
-  float aa = 1.3 / gPx;
-  float line = 1.0 - smoothstep(lw - aa, lw + aa, ld);
+  float line = mix(lineAt(ld, lw), lineAt(ldOld, lw), old);
   float tinted = smoothstep(0.03, 0.12, distance(col, L.base));
-  float pool = exp(-max(ld - lw, 0.0) / 0.085);
+  float pooled = exp(-max(ld - lw, 0.0) / 0.085);
 
   // glaze goes on thick and thin: thin where the brush ran dry, deep where it pooled
-  float thick = fbm(w * 3.1 + L.seed * 3.0 + hv * 9.0);
+  float thick = fbm(w * 3.1 + 9.0 + hv * 9.0);
   float streak = vnoise(vec2(w.x * 21.0 + hv * 40.0, w.y * 2.2));
   vec3 thin = mix(col, L.base, 0.30) * 1.06;
   vec3 deep = col * vec3(0.74, 0.76, 0.84);
-  float t = clamp(0.42 + (thick - 0.5) * 1.3 + (streak - 0.5) * 0.35 * tiled + pool * 0.42 * L.raised, 0.0, 1.0);
+  float t = clamp(0.42 + (thick - 0.5) * 1.3 + (streak - 0.5) * 0.35 + pooled * 0.42 * L.raised, 0.0, 1.0);
   vec3 glaze = mix(thin, deep, t);
   vec3 ground = L.base * (0.965 + 0.05 * thick) * mix(vec3(1.0), vec3(0.985, 0.99, 1.015), hv);
   vec3 alb = mix(ground, glaze, tinted);
@@ -384,21 +468,17 @@ Surf scene(Look L, float fill[11], vec4 mur, vec2 w, vec2 q, vec2 cell, float wh
   alb = mix(alb, ridge, line * mix(0.92, 1.0, L.raised));
 
   // lettering and frames painted over the glaze
-  float i1 = mur.r, i2 = mur.g;
-  vec3 ink1 = L.ink * mix(1.12, 0.8, thick);
-  vec3 ink2 = L.ink2 * mix(1.1, 0.84, thick);
-  alb = mix(alb, ink1, i1 * 0.96);
-  alb = mix(alb, ink2, i2 * 0.96);
+  alb = mix(alb, L.ink * mix(1.12, 0.8, thick), ink.x * 0.96);
+  alb = mix(alb, L.ink2 * mix(1.1, 0.84, thick), ink.y * 0.96);
 
   // every tile comes out of the kiln a slightly different white
   alb *= 0.972 + 0.045 * hv;
 
   s.alb = alb;
   // height: ridges stand proud, glaze sits in its pools, lettering is a thick enamel
-  s.h = L.raised * line * 1.35 + tinted * (1.0 - pool) * 0.35 * L.raised + (i1 + i2) * 0.9 + (thick - 0.5) * 0.5;
-  // liquid ripples where there are no tiles
-  s.h += (1.0 - tiled) * (vnoise(w * 2.3 + vec2(uTime * 0.25, 0.0)) + vnoise(w * 4.1 - vec2(0.0, uTime * 0.3)) - 1.0) * 1.1;
-  s.gloss = L.gloss;
+  s.h = L.raised * line * 1.35 + tinted * (1.0 - pooled) * 0.35 * L.raised + (ink.x + ink.y) * 0.9 + (thick - 0.5) * 0.5;
+  // glaze on the move is wet
+  s.gloss = L.gloss * (1.0 + 1.2 * m * (1.0 - m));
   return s;
 }
 
@@ -421,42 +501,33 @@ void main() {
   vec2 cell = floor(w + 0.5);
   vec2 q = (w - cell) * 2.0;
 
-  // the flip wave: tiles turn over one after another, outward from where it began
-  vec2 toC = cell - uWave.xy;
-  float dist = length(toC);
-  float jit = h21(cell + 91.0);
-  float lead = uWave.z - dist / uWave.w - jit * 0.07; // seconds since the wave reached this tile
-  if (uHold > 0.5 && mural(uMurB, uMapB, uMurSizeB, cell).b > 0.5) lead = 99.0;
-  float t = clamp(lead / uFlipDur, 0.0, 1.0);
-  t = t * t * (3.0 - 2.0 * t);
-  vec2 er = dist > 0.01 ? toC / dist : vec2(0.0, 1.0);
-  // a design spins into place as its tile lands, like a wheel coming to rest
-  float since = max(lead - 0.5 * uFlipDur, 0.0);
-  float whirl = uCalm < 0.5 ? 1.15 * exp(-2.8 * since) * cos(3.4 * since) : 0.0;
-  float c = abs(cos(PI * t));
-  float turning = sin(PI * t);
-  vec2 qf = q;
+  // the change spreads outward from where it began. How far along it is varies
+  // smoothly, so shapes that cross from tile to tile stay whole
+  float all = smoothstep(0.0, 1.0, uWave.z / (uCalm > 0.5 ? uMorphDur : 0.9));
+  float lead = uCalm > 0.5 ? uWave.z : uWave.z - length(w - uWave.xy) / uWave.w;
+  float m = clamp(lead / uMorphDur, 0.0, 1.0);
+
+  // a design spins into place as it arrives, like a wheel coming to rest
+  float since = max(uWave.z - length(cell - uWave.xy) / uWave.w - 0.4 * uMorphDur, 0.0);
+  float whirl = uCalm < 0.5 ? 0.6 * exp(-2.8 * since) * sin(3.4 * since) : 0.0;
+  // the wall is never quite still: every so often a tile's design gives a small
+  // turn and settles again, each tile in its own time
   if (uCalm < 0.5) {
-    float al = dot(q, er);
-    qf = q + er * (al / max(c, 0.035) - al);
-    // the edge swinging toward you looks bigger
-    qf *= 1.0 + 0.10 * turning - 0.16 * al * turning * (t < 0.5 ? 1.0 : -1.0);
+    float into = fract(uTime / IDLE_EVERY + h21(cell + 71.0)) * IDLE_EVERY;
+    whirl += 0.5 * exp(-1.1 * into) * sin(2.3 * into);
   }
-  bool useB = t > 0.5;
 
   // a tile being pressed sinks into the wall
   float pressed = (cell == uPress.xy) ? uPress.z : 0.0;
-  qf *= 1.0 + 0.07 * pressed;
+  vec2 qf = q * (1.0 + 0.07 * pressed);
 
   float e = max(abs(qf.x), abs(qf.y));
   vec2 wf = cell + qf * 0.5;
   vec4 mA = mural(uMurA, uMapA, uMurSizeA, wf);
   vec4 mB = mural(uMurB, uMapB, uMurSizeB, wf);
 
-  Surf s;
-  float grout;
-  if (useB) { s = scene(uB, uFillB, mB, wf, qf, cell, whirl); grout = uB.grout; }
-  else { s = scene(uA, uFillA, mA, wf, qf, cell, 0.0); grout = uA.grout; }
+  Surf s = scene(wf, qf, cell, m, all, whirl, mA, mB);
+  float grout = mix(uA.grout, uB.grout, m);
 
   // grout and the tile's rounded shoulder
   float tiled = step(0.01, grout);
@@ -494,18 +565,6 @@ void main() {
   vec3 gcol = uInk[7] * (0.9 + 0.2 * vnoise(frag * 0.35)) * (0.86 + 0.14 * vnoise(wf * 9.0));
   colr = mix(gcol, colr, inTile);
 
-  // mid-flip: the tile darkens as it turns edge-on, glints once, and shows the bed behind it
-  if (uCalm < 0.5) {
-    colr *= 1.0 - 0.42 * turning;
-    colr += s.gloss * 0.5 * smoothstep(0.55, 1.0, turning) * (1.0 - smoothstep(0.0, 0.75, abs(dot(qf, er) + 0.2))) * inTile * 0.5;
-    float gap = smoothstep(1.0, 1.0 + aa * 2.0, e);
-    vec3 bed = vec3(0.40, 0.235, 0.17) * (0.72 + 0.4 * vnoise(frag * 0.2)); // the clay the tiles are set in
-    colr = mix(colr, bed, gap * step(0.001, turning));
-  } else {
-    // reduced motion: tiles simply fade to the next look
-    // (useB already switched at the halfway point; soften it)
-    colr *= 1.0 - 0.25 * turning;
-  }
   colr *= 1.0 - 0.22 * pressed;
 
   // the kiln: everything goes to white heat, then comes back fired

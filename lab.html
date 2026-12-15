@@ -8,7 +8,7 @@
 </style>
 <canvas id="c"></canvas>
 <script type="module">
-  // Temporary test page for the tile engine. Query: look, from, wave (hold the flip
+  // Temporary test page for the tile engine. Query: look, from, wave (hold the change
   // at this many seconds), only (segments painted, e.g. 0,2,4,8), fill, tile, x, y,
   // rosR, stir, spin, kiln, drops, swirl, pattern, variety, grout, raised, lineW.
   import { createWall } from './js/wall.js'
@@ -31,8 +31,8 @@
     for (const k of ['pattern', 'variety', 'rosR', 'grout', 'raised', 'lineW']) if (q.has(k)) look[k] = Number(q.get(k))
     return look
   }
-  if (q.has('from')) wall.flipTo(build(q.get('from')), fills, null, 0, 0, { instant: true })
-  wall.flipTo(build(q.get('look') ?? 'title'), fills, null, wall.size.w * 0.5, wall.size.h * 0.5, { instant: !q.has('from') })
+  if (q.has('from')) wall.changeTo(build(q.get('from')), fills, null, 0, 0, { instant: true })
+  wall.changeTo(build(q.get('look') ?? 'title'), fills, null, wall.size.w * 0.5, wall.size.h * 0.5, { instant: !q.has('from') })
   addEventListener('resize', () => { wall.resize(); place() })
   s.stir = num('stir', 0)
   s.kiln = num('kiln', 0)
@@ -41,7 +41,7 @@
   if (q.has('drops')) s.drops = [num('drops', 1), num('drops', 1)]
   if (q.has('swirl')) s.heal = 0.1
   let last = performance.now(), n = 0, acc = 0, t0 = last
-  window.__flip = (to) => wall.flipTo(LOOKS[to], fills, null, wall.size.w / 2, wall.size.h / 2)
+  window.__flip = (to) => wall.changeTo(LOOKS[to], fills, null, wall.size.w / 2, wall.size.h / 2)
   const tick = (now) => {
     const dt = Math.min(0.05, (now - last) / 1000); last = now
     acc += dt; n++

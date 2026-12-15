@@ -1,0 +1,5 @@
+node_modules
+.vercel
+studio
+.DS_Store
+.env*

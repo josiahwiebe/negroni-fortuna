@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Negroni Fortuna</title>
+  <meta name="description" content="A Christmas negroni, made for you." />
+  <meta name="theme-color" content="#f3efe4" />
+  <meta name="robots" content="noindex" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Fortuna" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <link rel="icon" href="/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  <link rel="manifest" id="manifest" href="/site.webmanifest" />
+  <link rel="preload" href="/fonts/girassol.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/fonts/ibarra-roman.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/site.css" />
+  <script type="module" src="/js/story.js"></script>
+</head>
+<body>
+  <!--
+    Everything the wall says is real text, laid out here by the browser. The
+    wall reads where each letter landed and fires the same letters onto its
+    tiles as glaze (js/mural.js), so the text itself is kept see-through.
+    A box's place is given in tiles from the rosette: x, y, width, height.
+  -->
+  <main id="stage" class="stage">
+    <canvas id="wall" aria-hidden="true"></canvas>
+    <ol id="bars" class="bars" aria-hidden="true"></ol>
+
+    <section class="step" data-step="cover">
+      <p class="line cover-for" data-ink="1" style="--x:-1.5;--y:0.62;--w:3;--h:0.5" lang="it">per <span data-who>te</span></p>
+      <p class="line cover-hint" data-ink="2" style="--x:-1.5;--y:1.16;--w:3;--h:0.4">tap the tile</p>
+    </section>
+
+    <section class="step" data-step="title">
+      <div class="plaque" data-plaque style="--x:-1.5;--y:-1.5;--w:3;--h:3">
+        <p class="eyebrow" data-ink="2" lang="it">Buon Natale</p>
+        <h1 class="display" data-ink="1">Negroni <span>Fortuna</span></h1>
+        <p class="sub" data-ink="1">a drink made for <span data-who>you</span></p>
+        <p class="hint" data-ink="2">tap to go on</p>
+      </div>
+    </section>
+
+    <section class="step" data-step="note">
+      <div class="plaque" data-plaque style="--x:-1.5;--y:-2.5;--w:3;--h:5">
+        <p class="salute" data-ink="2" data-note-hello></p>
+        <div class="note" data-ink="1" data-note-body></div>
+        <p class="sign" data-ink="2">Josiah</p>
+      </div>
+    </section>
+
+    <section class="step pour" data-step="gin">
+      <div class="plaque" data-plaque style="--x:-1.5;--y:-3.5;--w:3;--h:2">
+        <p class="eyebrow" data-ink="2" lang="it">primo</p>
+        <h2 class="amount" data-ink="1">1 oz</h2>
+        <p class="name" data-ink="1">Gunpowder gin</p>
+        <p class="sub" data-ink="2">bright citrus, warm spice and a long green tea finish</p>
+      </div>
+    </section>
+
+    <section class="step pour" data-step="campari">
+      <div class="plaque" data-plaque style="--x:-1.5;--y:-3.5;--w:3;--h:2">
+        <p class="eyebrow" data-ink="1" lang="it">secondo</p>
+        <h2 class="amount" data-ink="2">¾ oz</h2>
+        <p class="name" data-ink="2">Campari</p>
+        <p class="sub" data-ink="1">the bitter red heart of every negroni</p>
+      </div>
+    </section>
+
+    <section class="step pour" data-step="sherry">
+      <div class="plaque" data-plaque style="--x:-1.5;--y:-3.5;--w:3;--h:2">
+        <p class="eyebrow" data-ink="2" lang="it">terzo</p>
+        <h2 class="amount" data-ink="1">¾ oz</h2>
+        <p class="name" data-ink="1">Bristol Cream</p>
+        <p class="sub" data-ink="2">solera sherry where the vermouth would be: the fortuna</p>
+      </div>
+    </section>
+
+    <section class="step pour" data-step="stgermain">
+      <div class="plaque" data-plaque style="--x:-1.5;--y:-3.5;--w:3;--h:2">
+        <p class="eyebrow" data-ink="2" lang="it">quarto</p>
+        <h2 class="amount" data-ink="1">¼ oz</h2>
+        <p class="name" data-ink="1">St-Germain</p>
+        <p class="sub" data-ink="2">elderflower, just enough to notice</p>
+      </div>
+    </section>
+
+    <section class="step pour" data-step="saline">
+      <div class="plaque" data-plaque style="--x:-1.5;--y:-3.5;--w:3;--h:2">
+        <p class="eyebrow" data-ink="2" lang="it">e infine</p>
+        <h2 class="amount" data-ink="1">2 drops</h2>
+        <p class="name" data-ink="1">saline</p>
+        <p class="sub" data-ink="2">or a pinch of sea salt, to wake it all up</p>
+      </div>
+    </section>
+
+    <section class="step pour" data-step="stir">
+      <div class="plaque" data-plaque style="--x:-1.5;--y:-3.5;--w:3;--h:2">
+        <p class="eyebrow" data-ink="2">over ice, in a glass</p>
+        <h2 class="amount" data-ink="1">Stir</h2>
+        <p class="sub" data-ink="2">stir until it runs a rich red, then tap</p>
+      </div>
+    </section>
+
+    <section class="step pour" data-step="strain">
+      <div class="plaque" data-plaque style="--x:-1.5;--y:-3.5;--w:3;--h:2">
+        <p class="eyebrow" data-ink="2">into the glass</p>
+        <h2 class="amount" data-ink="1">Strain</h2>
+        <p class="sub" data-ink="2">over a large clear ice cube</p>
+      </div>
+    </section>
+
+    <section class="step pour" data-step="garnish">
+      <div class="plaque" data-plaque style="--x:-1.5;--y:-3.5;--w:3;--h:2">
+        <p class="eyebrow" data-ink="2">to finish</p>
+        <h2 class="amount" data-ink="1">Garnish</h2>
+        <p class="sub" data-ink="2">with a sprig of rosemary</p>
+      </div>
+    </section>
+
+    <section class="step pour" data-step="toast">
+      <div class="plaque" data-plaque style="--x:-1.5;--y:-3.5;--w:3;--h:2">
+        <p class="eyebrow" data-ink="2">Merry Christmas</p>
+        <h2 class="amount cheers" data-ink="1">Cheers<span data-who-comma></span>!</h2>
+        <p class="hint" data-ink="2">tap for the recipe</p>
+      </div>
+    </section>
+
+    <section class="step" data-step="recipe">
+      <article class="card" id="card">
+        <header>
+          <p class="card-eyebrow" lang="it">Ricetta</p>
+          <h2>Negroni Fortuna</h2>
+        </header>
+        <div class="controls">
+          <div class="stepper" role="group" aria-label="How many drinks">
+            <button type="button" id="fewer" aria-label="One fewer">−</button>
+            <output id="count" aria-live="polite">1 drink</output>
+            <button type="button" id="more" aria-label="One more">+</button>
+          </div>
+          <div class="units" role="group" aria-label="Units">
+            <button type="button" data-unit="oz" aria-pressed="true">oz</button>
+            <button type="button" data-unit="ml" aria-pressed="false">ml</button>
+          </div>
+        </div>
+        <table>
+          <tbody id="lines"></tbody>
+        </table>
+        <ol class="method">
+          <li>Stir over ice in a glass.</li>
+          <li>Strain over a large clear ice cube.</li>
+          <li>Garnish with a sprig of rosemary.</li>
+        </ol>
+        <footer>
+          <p class="install" id="install" hidden></p>
+          <button type="button" class="quiet" id="install-button" hidden>Add to home screen</button>
+          <button type="button" class="quiet" id="again">Watch it made again</button>
+        </footer>
+      </article>
+    </section>
+
+    <button type="button" class="nav" id="back" aria-label="Back"></button>
+    <button type="button" class="nav" id="next" aria-label="Next"></button>
+  </main>
+  <noscript><p class="plain">Negroni Fortuna: 1 oz gin, ¾ oz Campari, ¾ oz Bristol Cream, ¼ oz St-Germain, 2 drops saline. Stir over ice in a glass, strain over a large clear ice cube, garnish with a sprig of rosemary.</p></noscript>
+</body>
+</html>

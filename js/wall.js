@@ -1,7 +1,8 @@
-// The tile wall: one WebGL2 canvas that draws glazed tiles, flips them from one
+// The tile wall: one WebGL2 canvas that draws glazed tiles, changes them from one
 // look to the next in a wave, and lets the glaze be pushed around while it is wet.
 
 import { VERT, WALL_FRAG, SIM_ADVECT, SIM_FORCE, SIM_DIVERGENCE, SIM_PRESSURE, SIM_PROJECT, PETALS } from './shaders.js'
+import { makeBar } from './bar.js'
 
 /** '#rrggbb' to three floats. */
 export const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
@@ -19,7 +20,7 @@ export const GLAZE = {
 }
 const INK_ORDER = ['cobalt', 'red', 'amber', 'green', 'white', 'ochre', 'manganese', 'grout']
 
-const LOOK_FLOATS = ['pattern', 'variety', 'grout', 'lineW', 'raised', 'gloss', 'breathe', 'seed', 'rosR', 'rosGlow']
+const LOOK_FLOATS = ['pattern', 'variety', 'grout', 'lineW', 'raised', 'gloss', 'breathe', 'seed', 'rosR', 'rosGlow', 'bar']
 const LOOK_COLORS = ['base', 'c1', 'c2', 'c3', 'c4', 'line', 'ink', 'ink2']
 
 /**
@@ -38,6 +39,7 @@ export function makeLook(look = {}) {
     seed: 0,
     rosR: 0,
     rosGlow: 0,
+    bar: 0,
     base: GLAZE.white,
     c1: GLAZE.cobalt,
     c2: GLAZE.cobalt,
@@ -141,8 +143,8 @@ export function createWall(canvas, { calm = false } = {}) {
 
   const black = new Uint8Array([0, 0, 0, 255])
   const blank = tex(1, 1, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR, black)
-  // Three lettering textures: the look turning away, the look arriving, and one
-  // painted ahead of time so the next flip does not have to wait for an upload.
+  // Three lettering textures: the look leaving, the look arriving, and one
+  // painted ahead of time so the next change does not have to wait for an upload.
   let murA = tex(1, 1, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR, black)
   let murB = tex(1, 1, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR, black)
   let murNext = tex(1, 1, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR, black)
@@ -162,11 +164,14 @@ export function createWall(canvas, { calm = false } = {}) {
     B: makeLook(),
     fillA: new Float32Array(PETALS),
     fillB: new Float32Array(PETALS),
+    /** Wall y, in tiles, of the shelf the painted bar stands on (a tile edge: n + 0.5). */
+    junc: 3.5,
     /** Where wall (0,0) sits and how big a tile is, in CSS px. */
     cam: { x: 0, y: 0, tile: 80 },
-    /** The flip wave: where it began (wall coords, in tiles), seconds since, tiles per second. */
+    /** The change of look: where it began (wall coords, in tiles), seconds since, tiles per second. */
     wave: { x: 0, y: 0, t: 1e3, speed: 8 },
-    flipDur: 0.5,
+    /** How long one tile takes to change, in seconds. */
+    morphDur: 0.95,
     light: [0, 0],
     press: [0, 0, 0],
     spin: 0,
@@ -175,10 +180,10 @@ export function createWall(canvas, { calm = false } = {}) {
     /** How far stirring has turned the wheel, in radians. */
     wind: 0,
     drops: [-1, -1],
+    /** Where the painted bottle, mixing glass and tumbler are (see bar.js). */
+    bar: makeBar(),
     /** How fast pushed glaze slumps back, per second. 0: it stays where it is put. */
     heal: 1.1,
-    /** Tiles under a plaque sit out the flip (for a wave that keeps the same lettering). */
-    hold: false,
     calm,
   }
   const queue = [] // forces waiting for the next simulation step
@@ -318,8 +323,7 @@ export function createWall(canvas, { calm = false } = {}) {
     gl.uniform4fv(wall.u('uMapB'), mapB.map)
     gl.uniform2fv(wall.u('uMurSizeA'), mapA.size)
     gl.uniform2fv(wall.u('uMurSizeB'), mapB.size)
-    gl.uniform1f(wall.u('uHold'), s.hold ? 1 : 0)
-    gl.uniform1f(wall.u('uFlipDur'), s.calm ? 0.25 : s.flipDur)
+    gl.uniform1f(wall.u('uMorphDur'), s.calm ? 0.4 : s.morphDur)
     gl.uniform2fv(wall.u('uLight'), s.light)
     gl.uniform3fv(wall.u('uPress'), s.press)
     gl.uniform1f(wall.u('uSpin'), s.spin)
@@ -337,6 +341,24 @@ export function createWall(canvas, { calm = false } = {}) {
     gl.uniform1i(wall.u('uMurA'), 0)
     gl.uniform1i(wall.u('uMurB'), 1)
     gl.uniform1i(wall.u('uDisp'), 2)
+    gl.uniform1f(wall.u('uJunc'), s.junc)
+    gl.uniform3fv(wall.u('uBot'), s.bar.bot)
+    gl.uniform1f(wall.u('uBotLevel'), s.bar.botLevel)
+    gl.uniform3fv(wall.u('uCap'), s.bar.cap)
+    gl.uniform4fv(wall.u('uStream'), s.bar.stream)
+    gl.uniform1f(wall.u('uStreamInk'), s.bar.streamInk)
+    gl.uniform1f(wall.u('uKind'), s.bar.kind)
+    gl.uniform1f(wall.u('uBotGone'), s.bar.botGone)
+    gl.uniform3fv(wall.u('uMix'), s.bar.mix)
+    gl.uniform3fv(wall.u('uMixFill'), s.bar.mixFill)
+    gl.uniform1f(wall.u('uMixGone'), s.bar.mixGone)
+    gl.uniform4fv(wall.u('uSpoon'), s.bar.spoon)
+    gl.uniform3fv(wall.u('uCup'), s.bar.cup)
+    gl.uniform2fv(wall.u('uCupFill'), s.bar.cupFill)
+    gl.uniform3fv(wall.u('uPal'), s.bar.pal)
+    gl.uniform2fv(wall.u('uPalFill'), s.bar.palFill)
+    gl.uniform2fv(wall.u('uSprig'), s.bar.sprig)
+    gl.uniform3fv(wall.u('uClink'), s.bar.clink)
     bind(0, murA); bind(1, murB)
     if (sim) {
       bind(2, sim.disp.read.t)
@@ -363,11 +385,11 @@ export function createWall(canvas, { calm = false } = {}) {
     setQuality(q) { quality = Math.max(0.4, Math.min(1, q)); resize() },
     get quality() { return quality },
     /**
-     * Turn the wall over to a new look, starting from a point on screen (CSS px).
+     * Change the wall to a new look, starting from a point on screen (CSS px).
      * The mural is painted lettering from mural.js, or null for none.
      * Returns how long the wave takes to cross the whole wall, in seconds.
      */
-    flipTo(look, fills, mural, x, y, { speed, instant = false, hold = false } = {}) {
+    changeTo(look, fills, mural, x, y, { instant = false } = {}) {
       Object.assign(s.A, s.B)
       s.fillA.set(s.fillB)
       ;[murA, murB] = [murB, murA]
@@ -381,15 +403,14 @@ export function createWall(canvas, { calm = false } = {}) {
       staged = null
       Object.assign(s.B, makeLook(look))
       if (fills) s.fillB.set(fills)
-      s.hold = hold
       const far = Math.max(Math.hypot(x, y), Math.hypot(cssW - x, y), Math.hypot(x, cssH - y), Math.hypot(cssW - x, cssH - y))
-      const v = speed ?? Math.max(700, far / 0.85)
+      const v = far / 0.75
       s.wave = { x: (x - s.cam.x) / s.cam.tile, y: (y - s.cam.y) / s.cam.tile, t: instant ? 1e3 : 0, speed: v / s.cam.tile }
-      return instant ? 0 : far / v + s.flipDur + 0.1
+      return instant ? 0 : far / v + s.morphDur + 0.1
     },
-    /** Upload the next look's lettering now, so flipTo can start without a hitch. */
+    /** Upload the next look's lettering now, so changeTo can start without a hitch. */
     prepare(mural) { staged = { mural, map: upload(murNext, mural) } },
-    /** Repaint the current look's lettering without a flip (after a resize, say). */
+    /** Repaint the current look's lettering without a change (after a resize, say). */
     setMural(mural) { mapB = upload(murB, mural) },
     /** Push the glaze at a point: velocity in CSS px per second. */
     push(x, y, vx, vy, radius = 0.085) {
